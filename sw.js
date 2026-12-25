@@ -1,0 +1,4 @@
+const C='ship-v7',F=["./", "ship.json", "manifest.json", "icon-180.png", "icon-512.png", "font-b500.woff2", "font-b600.woff2", "font-b700.woff2", "font-c700.woff2", "deck-4.webp", "deck-5.webp", "deck-6.webp", "deck-7.webp", "deck-8.webp", "deck-9.webp", "deck-10.webp", "deck-11.webp", "deck-12.webp", "deck-14.webp", "deck-15.webp", "deck-16.webp", "deck-17.webp", "deck-18.webp", "deck-19.webp", "deck-20.webp"];
+self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('ship-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method==='GET')e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||(e.request.mode==='navigate'?caches.match('./').then(p=>p||fetch(e.request)):fetch(e.request))))});

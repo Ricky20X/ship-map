@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ship map</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ship map">
+<meta name="theme-color" content="#0b6690">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:Barlow;font-weight:500;src:url(font-b500.woff2)}@font-face{font-family:Barlow;font-weight:600;src:url(font-b600.woff2)}@font-face{font-family:Barlow;font-weight:700;src:url(font-b700.woff2)}@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(font-c700.woff2)}
+/* Sea-blue field, white ship, funnel yellow for every action. */
+:root{color-scheme:light dark;--sea:light-dark(#0b6690,#04283a);--panel:light-dark(#fff,#0c3a51);--ink:light-dark(#08283a,#eef7fb);--soft:light-dark(#4b6573,#a9c6d4);--line:light-dark(#cfdde4,#245970);--go:#ffd21f;--goink:#1c1a00;--phone:#e0242b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--sea);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{border:0;cursor:pointer;min-height:44px;border-radius:12px;background:var(--panel)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:10px 12px 8px;position:relative;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#lang{display:flex;background:#ffffff26;border-radius:12px;padding:3px}#lang button{min-width:40px;min-height:40px;padding:0;background:none;color:#fff;font-weight:700;border-radius:9px}#lang button[aria-pressed=true]{background:#fff;color:#08283a}
+#q{width:100%;height:46px;border:0;border-radius:12px;padding:0 14px;background:var(--panel);font-size:17px}
+#q::placeholder{color:var(--soft)}
+#res{position:absolute;left:12px;right:12px;top:62px;background:var(--panel);border-radius:12px;max-height:55dvh;overflow:auto;box-shadow:0 10px 30px #0006}
+#res button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;padding:8px 14px;border-radius:0;border-bottom:1px solid var(--line)}
+#res b{flex:1;font-weight:600}#res span{color:var(--soft);font-size:14px;white-space:nowrap}#res p{margin:0;padding:14px;color:var(--soft)}
+</style>
+<div id="app">
+<header>
+<input id="q" type="search" placeholder="Search a cabin, place or pin" aria-label="Search a cabin, place or pin" autocomplete="off" enterkeyhint="search">
+<div id="lang" role="group" aria-label="Language / Lingua"><button data-l="en" lang="en" aria-label="English" aria-pressed="true">EN</button><button data-l="it" lang="it" aria-label="Italiano" aria-pressed="false">IT</button></div>
+<div id="res" hidden></div>
+</header>
+<style>
+main{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:0}
+#decks{overflow-y:auto;padding:0 0 8px 12px;display:flex;flex-direction:column;gap:6px;scrollbar-width:none}
+#decks button{flex:none;width:48px;background:#ffffff26;color:#fff;font:700 21px/1 "Barlow Condensed",sans-serif;position:relative}
+#decks button[aria-pressed=true]{background:#fff;color:#08283a}
+#decks i{position:absolute;top:-3px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--phone);color:#fff;font:700 13px/18px Barlow;padding:0 4px}
+#view{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#marks{position:absolute;inset:0;pointer-events:none}
+#marks>*{position:absolute;left:0;top:0;will-change:transform}
+#marks .off{display:none}
+.lab{background:var(--c);color:#fff;font-weight:600;font-size:13px;line-height:1.15;padding:3px 7px;border-radius:7px;max-width:130px;text-align:center}
+.pin{min-height:0;width:30px;height:30px;border-radius:50% 50% 50% 0;background:var(--c);border:2px solid #fff;box-shadow:0 2px 6px #0007;pointer-events:auto;display:grid;place-items:center;padding:0}
+.pin::after{content:"";position:absolute;inset:-7px}
+.pin svg{width:16px;height:16px;transform:rotate(45deg);fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pt{pointer-events:auto;min-height:0;padding:0}.pt::after{content:"";position:absolute;inset:-14px;border-radius:50%}
+.me{width:24px;height:24px;border-radius:50%;background:#1684ff;border:4px solid #fff;box-shadow:0 0 0 8px #1684ff55}
+.hit{width:46px;height:46px;border-radius:50%;border:5px solid var(--go);box-shadow:0 0 0 2px #08283a}
+#name{position:absolute;right:12px;top:4px;color:#fff;text-align:right;pointer-events:none;font:700 26px/1 "Barlow Condensed",sans-serif;text-shadow:0 1px 5px var(--sea)}
+#name small{display:block;font:600 13px/1.4 Barlow}
+#tip{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--go);color:var(--goink);font-weight:600;padding:8px 14px;border-radius:10px;width:max-content;max-width:92%;text-align:center;z-index:2}
+.key{position:absolute;left:6px;bottom:8px;z-index:1;color:#08283a}
+.key summary{list-style:none;cursor:pointer;background:#fff;border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;font-weight:700;font-size:14px;width:max-content}
+.key summary::-webkit-details-marker{display:none}
+.key[open] summary{border-radius:10px 10px 0 0}
+.key ul{margin:0;padding:4px 12px 10px;list-style:none;background:#fff;border-radius:0 10px 10px 10px;font-size:13px;font-weight:600;line-height:1.75}
+.key li{display:flex;align-items:center;gap:7px}.key i{width:14px;height:14px;border-radius:4px;background:var(--c);flex:none}
+#card{position:absolute;left:4px;right:12px;bottom:8px;background:var(--panel);border-radius:14px;padding:12px 14px;box-shadow:0 8px 26px #0006;z-index:3}
+#card h2{margin:0 34px 2px 0;font-size:18px;line-height:1.25;overflow-wrap:anywhere}#card p{margin:0 0 10px;color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+#card .row{display:flex;gap:8px;flex-wrap:wrap}#card .row button{padding:0 14px;background:var(--line);font-weight:600}
+.near{margin:0 0 10px}.near button{display:flex;gap:10px;width:100%;align-items:center;text-align:left;border-radius:0;border-top:1px solid var(--line);padding:4px 0}.near b{flex:1;font-weight:600;line-height:1.2}.near span{color:var(--soft);font-size:14px}
+#card .x{position:absolute;right:4px;top:2px;width:44px;background:none;font-size:22px}
+</style>
+<main>
+<nav id="decks" aria-label="Decks"></nav>
+<div id="view" aria-label="Deck map">
+<canvas id="cv" role="img"></canvas><div id="marks"></div>
+<div id="name"></div><details class="key" id="key"><summary>Colors</summary><ul>
+<li><i style="--c:#ffb066"></i>Food</li><li><i style="--c:#f59ac4"></i>Bars</li><li><i style="--c:#bba3f2"></i>Shows</li><li><i style="--c:#86dba9"></i>Fun</li><li><i style="--c:#7dd3f7"></i>Pools</li><li><i style="--c:#d9b58c"></i>Shops</li><li><i style="--c:#ff9a8f"></i>Spa, desk</li><li><i style="--c:#ffe100"></i>Elevators</li><li><i style="--c:#4d6f8a"></i>Cabins</li></ul></details>
+<div id="tip" hidden role="status"></div><div id="card" hidden></div>
+</div>
+</main>
+<style>
+footer{padding:8px 12px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+footer button{line-height:1.15;padding:4px 8px;font-weight:700;background:var(--panel)}
+footer button#other{background:var(--go);color:var(--goink)}
+footer button[aria-pressed=true]{background:#08283a!important;color:#fff!important;box-shadow:0 0 0 3px var(--go)}
+#stat{grid-column:1/-1;color:#fff;font-size:13px;text-align:center;min-height:18px}
+footer .sm{min-height:44px;background:#ffffff26!important;color:#fff;font-size:15px}
+#bt{width:100%;height:130px;border:2px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:14px/1.4 monospace;padding:8px}
+dialog{border:0;border-radius:18px;background:var(--panel);color:var(--ink);width:min(430px,calc(100vw - 24px));padding:18px}
+dialog::backdrop{background:#021722aa}
+dialog h2{margin:0 0 12px;font-size:21px}
+dialog label{display:block;font-weight:600;font-size:15px;margin:12px 0 4px}
+dialog input{width:100%;height:46px;border:2px solid var(--line);border-radius:10px;background:transparent;padding:0 12px;font-size:16px}
+#types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#types button{border:2px solid var(--line);font-weight:600;font-size:15px}
+#types button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+dialog .end{display:flex;gap:8px;margin-top:16px}dialog .end button{flex:1;font-weight:700;background:var(--line)}dialog .end .ok{background:var(--go);color:var(--goink)}
+</style>
+<footer>
+<button id="other" aria-pressed="false">Add a pin</button>
+<button id="here" aria-pressed="false">I'm here</button>
+<button id="gps" class="sm" aria-pressed="false">GPS (only in port)</button>
+<button id="bak" class="sm">Backup pins</button>
+<div id="stat" role="status">Loading the map…</div>
+</footer>
+</div>
+<dialog id="dlg" aria-labelledby="dt">
+<h2 id="dt">New pin</h2>
+<div id="types"></div>
+<label for="pn">Name</label><input id="pn" maxlength="60" autocomplete="off">
+<label for="pt">Note</label><input id="pt" maxlength="200" autocomplete="off" placeholder="For example: next to the stairs">
+<div class="end"><button id="no">Cancel</button><button id="ok" class="ok">Save</button></div>
+</dialog>
+<dialog id="bd" aria-labelledby="bh">
+<h2 id="bh">Backup pins</h2>
+<label for="bt">Copy this text into Notes to keep a backup. To bring pins in, paste a backup here and tap Add.</label>
+<textarea id="bt" spellcheck="false" autocapitalize="off"></textarea>
+<div class="end"><button id="bx">Close</button><button id="bc">Copy</button><button id="bi" class="ok">Add</button></div>
+</dialog>
+<script>
+{
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const T={phone:['Phone','#e0242b','M6 3h3l1.5 4.5L8 9.5a12 12 0 0 0 6 6l2-2.5 5 1.500v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z'],lift:['Elevator, stairs','#5b6770','M8 10l4-5 4 5M8 14l4 5 4-5'],food:['Food or bar','#d9650b','M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3v18M17 3c-3 2-3 8 0 10'],fun:['Fun','#0a8f6c','M12 3l2.700 5.800 6.300.7-4.700 4.300 1.300 6.200L12 17l-5.600 3 1.300-6.200L3 9.500l6.300-.7z'],secret:['Secret','#7a3fc4','M4 12s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM12 10v4M10 12h4'],cabin:['Our cabin','#0a4fb0','M3 18V7M3 14h18v4M21 14a4 4 0 0 0-4-4H9v4'],other:['Other','#33424c','M12 6v7M12 17.500v.1']};
+const PC={food:'#b8560a',bar:'#ab2a68',show:'#6a3fc0',fun:'#0c7a4b',pool:'#0a6ca4',shop:'#7a5526',serv:'#b5352b'};
+const M=.529; // metres per plan unit: 337 m hull over 637 units
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const IT={"Search a cabin, place or pin": "Cerca cabina o luogo", "Decks": "Ponti", "Deck map": "Mappa del ponte", "Colors": "Colori", "Food": "Cibo", "Bars": "Bar", "Shows": "Spettacoli", "Fun": "Divertimento", "Pools": "Piscine", "Shops": "Negozi", "Spa, desk": "Spa, reception", "Elevators": "Ascensori", "Cabins": "Cabine", "Add a pin": "Aggiungi segnaposto", "Cancel": "Annulla", "I'm here": "Sono qui", "GPS (only in port)": "GPS (solo in porto)", "Backup pins": "Backup", "Loading the map…": "Carico la mappa…", "New pin": "Nuovo segnaposto", "Edit pin": "Modifica segnaposto", "Name": "Nome", "Note": "Nota", "For example: next to the stairs": "Per esempio: accanto alle scale", "Save": "Salva", "Close": "Chiudi", "Copy": "Copia", "Copied": "Copiato", "Add": "Aggiungi", "Copy this text into Notes to keep a backup. To bring pins in, paste a backup here and tap Add.": "Copia questo testo nelle Note per avere un backup. Per importare i segnaposto, incolla qui un backup e tocca Aggiungi.", "Phone": "Telefono", "Elevator, stairs": "Ascensore, scale", "Food or bar": "Cibo o bar", "Secret": "Segreto", "Our cabin": "La nostra cabina", "Other": "Altro", "Tap where the pin goes": "Tocca dove mettere il segnaposto", "Tap where you are": "Tocca dove ti trovi", "Tap on the ship": "Tocca sulla nave", "Deck": "Ponte", "deck": "ponte", "Cabin": "Cabina", "Outline only, no plan": "Solo sagoma, senza pianta", "This deck did not load. Check the Wi-Fi and tap it again.": "Questo ponte non si è caricato. Controlla la connessione e toccalo di nuovo.", "Edit": "Modifica", "Delete": "Elimina", "Tap again to delete": "Tocca ancora per eliminare", "New pin on deck": "Nuovo segnaposto, ponte", "level with you": "alla tua altezza", "toward the bow": "verso prua", "toward the stern": "verso poppa", "You're on deck": "Sei sul ponte", "Closest to you on this deck:": "Più vicini a te su questo ponte:", "Nothing on this deck yet. Add a pin.": "Ancora niente su questo ponte. Aggiungi un segnaposto.", "Clear my position": "Cancella la mia posizione", "Nothing found. Try a cabin number, a restaurant or \"elevators\".": "Nessun risultato. Prova un numero di cabina, un ristorante o \"ascensori\".", "The map did not load. Check the Wi-Fi, then reopen the page.": "La mappa non si è caricata. Controlla la connessione e riapri la pagina.", "(port side)": "(lato sinistro)", "(starboard side)": "(lato destro)", "pin": "segnaposto", "pins": "segnaposto", "All saved.": "Tutto salvato.", "Online saving is off right now.": "Il salvataggio online ora non funziona.", "Connecting…": "Mi collego…", "Saving…": "Salvo…", "change kept on this phone only.": "modifica solo su questo telefono.", "changes kept on this phone only.": "modifiche solo su questo telefono.", "This iPhone is not saving pins!": "Questo iPhone non salva i segnaposto!", "Ready to use offline.": "Pronta senza internet.", "Not ready offline yet, stay connected…": "Non ancora pronta senza internet, resta connesso…", "No GPS": "Niente GPS", "Location is not allowed. Allow it for this app in the iPhone settings, then try again.": "La posizione non è consentita. Consentila per questa app nelle impostazioni dell'iPhone, poi riprova.", "No signal here. Go to an open deck, away from walls, and try again.": "Qui non c'è segnale. Vai su un ponte all'aperto, lontano dalle pareti, e riprova.", "This browser cannot read the location.": "Questo browser non può leggere la posizione.", "Match the map first": "Prima allinea la mappa", "Only works while the ship is docked, on an open deck. Stand somewhere you can recognise on this plan and tap that spot. Then walk at least 60 m and do it again.": "Funziona solo con la nave ormeggiata, su un ponte all'aperto. Mettiti in un punto che riconosci sulla pianta e toccalo. Poi cammina per almeno 60 m e ripeti.", "Start on deck": "Inizia dal ponte", "Point 1: tap where you are standing": "Punto 1: tocca dove ti trovi", "Point 2: walk at least 60 m, then tap where you are": "Punto 2: cammina per almeno 60 m, poi tocca dove ti trovi", "For both points, stay on deck": "Per entrambi i punti resta sul ponte", "Reading GPS, stand still…": "Leggo il GPS, stai fermo…", "Signal too weak. Tap again in a moment.": "Segnale troppo debole. Riprova tra un attimo.", "The two points do not match. Walk further and tap again.": "I due punti non corrispondono. Allontanati di più e tocca di nuovo.", "Finding you…": "Ti sto cercando…", "GPS no longer matches": "Il GPS non corrisponde più", "The ship has moved or turned, or you got off. Match the map again when it is docked.": "La nave si è mossa o girata, oppure sei sceso. Allinea di nuovo la mappa quando è ormeggiata.", "GPS on, within about": "GPS attivo, precisione circa", "GPS signal lost, still looking…": "Segnale GPS perso, continuo a cercare…", "That text is not a backup": "Questo testo non è un backup", "added.": "aggiunti."};
+let lang=LS.get('lang','en')==='it'?'it':'en';
+const t=s=>lang==='it'?IT[s]??s:s,pl=s=>lang==='it'?s.replace(/\((port|starboard) side\)/,m=>IT[m]):s,nm=p=>p.name||t((T[p.type]||T.other)[0]);
+let D=[],cur=null,pins=LS.get('pins',{}),gone=LS.get('gone',{}),me=LS.get('me',null),hit=null,mode=null,S={s:1,x:0,y:0},fit=1,items=[],col=null,pend=null,type='other',last=null,tipT,online=true;
+const W=$('view'),cv=$('cv'),cx=cv.getContext('2d'),marks=$('marks');
+const alive=()=>Object.entries(pins).map(([id,p])=>({id,...p}));
+
+function tip(x,ms){clearTimeout(tipT);$('tip').hidden=!x;$('tip').textContent=x?t(x):'';if(ms)tipT=setTimeout(()=>tip(mode?HINT[mode]:''),ms)}
+const HINT={other:'Tap where the pin goes',here:'Tap where you are'};
+if(!LS.get('keyShut',0))$('key').open=true;$('key').querySelector('summary').addEventListener('click',()=>{if(!zin)LS.set('keyShut',$('key').open?1:0)});let zin=false;
+// The button stays dark for as long as a position is shown.
+function hereBtn(){$('here').setAttribute('aria-pressed',mode==='here'||!!me)}
+function clearMe(){if(watch!=null)stopGps();me=null;LS.set('me',null);hit=null;closeCard();hereBtn();draw()}
+function setMode(m){mode=mode===m?null:m;hereBtn();$('other').setAttribute('aria-pressed',mode==='other');$('other').textContent=t(mode==='other'?'Cancel':'Add a pin');if(mode)closeCard();tip(mode?HINT[mode]:'')}
+
+function drawDecks(){
+  const n=$('decks'),top=n.scrollTop;n.replaceChildren(...[...D].reverse().map(d=>{const b=el('button','',d.n);b.setAttribute('aria-pressed',d===cur);b.setAttribute('aria-label',t('Deck')+' '+d.n+' '+d.name);const c=alive().filter(p=>p.deck===d.n&&p.type!=='cabin').length;if(c)b.append(el('i','',c));b.onclick=()=>{hit=null;closeCard();go(d.n)};return b}));n.scrollTop=top;
+}
+let img=null;const plans=new Map;
+function load(n){
+  if(plans.has(n))return plans.get(n);
+  const p=new Promise((ok,no)=>{const i=new Image;i.onload=()=>(i.decode?i.decode().catch(()=>{}):Promise.resolve()).then(()=>ok(i));i.onerror=()=>{plans.delete(n);no()};i.src='deck-'+n+'.webp'});
+  plans.set(n,p);if(plans.size>5)plans.delete(plans.keys().next().value);return p;
+}
+function go(n,x,y){
+  const d=D.find(d=>d.n===n);if(!d)return;const same=d===cur;cur=d;LS.set('deck',n);
+  if(!same){img=null;cv.setAttribute('aria-label',t('Deck')+' '+n);if(!d.blank)load(n).then(i=>{if(cur===d){img=i;kick()}},()=>{if(cur===d)tip('This deck did not load. Check the Wi-Fi and tap it again.',5000)})}
+  $('name').replaceChildren(document.createTextNode(t('Deck')+' '+n),el('small','',d.blank?t('Outline only, no plan'):d.name));
+  if(!same){reset()}
+  if(x!=null)focus(x,y);
+  drawDecks();draw();$('decks').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+}
+const MAX=1.25;let V={left:0,top:0,width:1,height:1};
+function measure(){V=W.getBoundingClientRect();const k=Math.min(3,devicePixelRatio||1),w=Math.round(V.width*k),h=Math.round(V.height*k);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}}
+function reset(){halt();S=home()}
+function home(){measure();const w=cur.w*6,h=cur.h*6;fit=Math.min((V.width-20)/w,(V.height-16)/h);return{s:fit,x:(V.width-w*fit)/2,y:(V.height-h*fit)/2}}
+function focus(x,y){halt();S.s=Math.max(S.s,Math.min(.62,V.width/(cur.w*6)*1.6));S.x=V.width/2-x*cur.w*6*S.s;S.y=V.height*.42-y*cur.h*6*S.s}
+// Keep the ship in view: the edges may come in by a third of the screen, no further. True if it had to push back.
+function clamp(){const f=(p,v,m)=>Math.min(Math.max(v-m,0)+v*.33,Math.max(Math.min(v-m,0)-v*.33,p)),x=f(S.x,V.width,cur.w*6*S.s),y=f(S.y,V.height,cur.h*6*S.s),c=x!==S.x||y!==S.y;S.x=x;S.y=y;return c}
+
+function draw(){
+  hereBtn();  marks.replaceChildren();items=[];if(!cur)return;
+  const add=(e,x,y,k)=>{marks.append(e);items.push({e,x,y,k})};
+  for(const[k,x0,x,y]of cur.places||[]){const e=el('div','lab',pl(x0));e.style.setProperty('--c',PC[k]);add(e,x,y,'lab')}
+  if(hit&&hit.deck===cur.n)add(el('div','hit'),hit.x,hit.y,'mid');
+  for(const p of alive())if(p.deck===cur.n){const ty=T[p.type]||T.other,e=el('button','pin');e.style.setProperty('--c',ty[1]);e.setAttribute('aria-label',nm(p));e.innerHTML='<svg viewBox="0 0 24 24"><path d="'+ty[2]+'"/></svg>';e.onclick=v=>{v.stopPropagation();if(!moved)openPin(p.id)};add(e,p.x,p.y,'pin')}
+  if(me&&me.deck===cur.n){const e=el('button','me pt');e.setAttribute('aria-label',t('Closest to you on this deck:'));e.onclick=()=>{if(!moved&&Date.now()-setAt>500)nearest()};add(e,me.x,me.y,'mid')}
+  for(const i of items)if(i.k==='lab'){i.w=i.e.offsetWidth;i.h=i.e.offsetHeight}
+  place();
+}
+let raf=0;const HULL=new Path2D('M45.5 4C62 40 84 80 84 125V630Q84 650 64 650H27Q7 650 7 630V125C7 80 29 40 45.5 4Z');
+function kick(){raf||=requestAnimationFrame(()=>{raf=0;place()})}
+function place(){
+  if(!cur)return;clamp();const z=S.s>fit*1.4;if(z!==zin){zin=z;$('key').open=!z&&!LS.get('keyShut',0)}
+  const k=cv.width/V.width,W6=cur.w*6,H6=cur.h*6;
+  cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);
+  if(cur.blank){cx.setTransform(k*S.s*6,0,0,k*S.s*6,k*S.x,k*S.y);cx.fillStyle='#fff';cx.fill(HULL);cx.strokeStyle='#8aa3b0';cx.lineWidth=.6;cx.stroke(HULL)}
+  else if(img){ // only the part on screen
+    const a=img.naturalWidth/W6,b=img.naturalHeight/H6,x0=Math.max(0,-S.x/S.s),y0=Math.max(0,-S.y/S.s),x1=Math.min(W6,(V.width-S.x)/S.s),y1=Math.min(H6,(V.height-S.y)/S.s);
+    if(x1>x0&&y1>y0){cx.setTransform(k,0,0,k,0,0);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality=P.size||fly?'low':'high';cx.drawImage(img,x0*a,y0*b,(x1-x0)*a,(y1-y0)*b,S.x+x0*S.s,S.y+y0*S.s,(x1-x0)*S.s,(y1-y0)*S.s)}
+  }
+  const w=W6*S.s,h=H6*S.s,boxes=[],show=S.s>fit*1.5;
+  for(const i of items){const x=S.x+i.x*w,y=S.y+i.y*h;let ok=x>-90&&y>-60&&x<V.width+90&&y<V.height+60;
+    if(i.k==='lab'){ok=ok&&show;if(ok||!i.w){const l=x-i.w/2,t=y-i.h/2;ok=ok&&!boxes.some(o=>l<o[2]&&l+i.w>o[0]&&t<o[3]&&t+i.h>o[1]);if(ok)boxes.push([l,t,l+i.w,t+i.h])}}
+    if(ok!==i.on){i.on=ok;i.e.classList.toggle('off',!ok)}
+    if(ok)i.e.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`+(i.k==='pin'?' translateY(-21px) rotate(-45deg)':'')}
+}
+
+const P=new Map;let moved=false,g=null,lastTap=0,fly=0,trail=[];
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+const mid=()=>{const a=[...P.values()];return a.length>1?{x:(a[0].x+a[1].x)/2-V.left,y:(a[0].y+a[1].y)/2-V.top,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}:{x:a[0].x-V.left,y:a[0].y-V.top,d:0}};
+const start=()=>{g=P.size?{...mid(),S:{...S}}:null;trail=[]};
+function halt(){cancelAnimationFrame(fly);fly=0}
+function zoom(k,x,y,b=S){const s=Math.min(MAX,Math.max(fit*.9,b.s*k)),f=s/b.s;S={s,x:x-(x-b.x)*f,y:y-(y-b.y)*f}}
+function glide(to){halt();if(calm.matches){S=to;return place()}const a={...S},t0=performance.now();const f=n=>{const p=Math.min(1,(n-t0)/220),e=1-(1-p)**3;S={s:a.s+(to.s-a.s)*e,x:a.x+(to.x-a.x)*e,y:a.y+(to.y-a.y)*e};fly=p<1?requestAnimationFrame(f):0;place()};fly=requestAnimationFrame(f)}
+function coast(vx,vy){halt();let last=performance.now();const f=n=>{const dt=Math.min(40,n-last);last=n;S.x+=vx*dt;S.y+=vy*dt;const q=Math.exp(-dt/260);vx*=q;vy*=q;const hit=clamp();fly=!hit&&Math.hypot(vx,vy)>.03?requestAnimationFrame(f):0;place()};fly=requestAnimationFrame(f)}
+W.addEventListener('pointerdown',e=>{if(e.target.closest('#card,.key')||!cur||P.size>1)return;halt();if(!P.size)moved=false;P.set(e.pointerId,{x:e.clientX,y:e.clientY});if(P.size>1)moved=true;start()});
+addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});const m=mid();if(!moved){if(Math.hypot(m.x-g.x,m.y-g.y)<9)return;moved=true;start();return}
+  if(P.size>1&&g.d>0)zoom(m.d/g.d,g.x,g.y,g.S);else S={...g.S};
+  S.x+=m.x-g.x;S.y+=m.y-g.y;
+  if(P.size===1){trail.push([e.timeStamp,m.x,m.y]);while(trail.length>2&&e.timeStamp-trail[0][0]>90)trail.shift()}
+  if(clamp()){const q=trail;start();trail=q}
+  kick()});
+const up=e=>{if(!P.delete(e.pointerId))return;if(P.size)return start();
+  const q=trail;trail=[];if(e.type==='pointerup'&&!moved&&!e.target.closest('.pin,.pt'))return tap(e);
+  if(moved&&q.length>1&&!calm.matches){const a=q[0],b=q[q.length-1],dt=b[0]-a[0];if(dt>10&&e.timeStamp-b[0]<50){const vx=(b[1]-a[1])/dt,vy=(b[2]-a[2])/dt;if(Math.hypot(vx,vy)>.15)return coast(vx,vy)}}
+  kick()};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+// Stop the phone from scrolling or zooming the page underneath.
+for(const n of['touchmove','gesturestart','gesturechange'])W.addEventListener(n,e=>{if(!e.target.closest('#card,.key'))e.preventDefault()},{passive:false});
+W.addEventListener('wheel',e=>{if(!cur)return;e.preventDefault();halt();zoom(Math.exp(-e.deltaY*.003),e.clientX-V.left,e.clientY-V.top);kick()},{passive:false});
+function tap(e){
+  const px=e.clientX-V.left,py=e.clientY-V.top;$('res').hidden=true;$('q').blur();
+  if(step){const x=(px-S.x)/(cur.w*6*S.s),y=(py-S.y)/(cur.h*6*S.s);if(x>=0&&x<=1&&y>=0&&y<=1)calTap(x,y);return}
+  if(!mode){const n=Date.now();if(n-lastTap<320){const a={...S};let to;if(S.s>fit*2.5)to=home();else{zoom(3,px,py);clamp();to=S;S=a}glide(to);lastTap=0}else{lastTap=n;closeCard()}return}
+  const x=+((px-S.x)/(cur.w*6*S.s)).toFixed(4),y=+((py-S.y)/(cur.h*6*S.s)).toFixed(4);
+  if(x<0||x>1||y<0||y>1)return tip('Tap on the ship',1500);
+  if(mode==='here'){setMode('here');setMe(cur.n,x,y)}
+  else{pend={deck:cur.n,x,y};setMode('other');form()}
+}
+const dist=(d,a,b)=>Math.hypot((a.x-b.x)*d.w,(a.y-b.y)*d.h)*M;
+function near(n,x,y){const d=D.find(d=>d.n===n);let b=null,m=12;for(const[c,q]of Object.entries(d.cabins||{})){const k=dist(d,{x,y},{x:q[0],y:q[1]});if(k<m)m=k,b=c}return b}
+
+function card(h,p,btn){const c=$('card');c.replaceChildren(el('h2','',t(h)),el('p','',t(p)));const r=el('div','row');for(const[n,f]of btn){const b=el('button','',t(n));b.onclick=f;r.append(b)}if(btn.length)c.append(r);const x=el('button','x','×');x.setAttribute('aria-label',t('Close'));x.onclick=()=>{hit=null;closeCard();draw()};c.append(x);c.hidden=false}
+function closeCard(){$('card').hidden=true}
+function openPin(id){const p=pins[id];if(!p)return;if(mode)setMode(mode);const ty=t((T[p.type]||T.other)[0]);let sure=false;
+  card(nm(p),[ty,t('deck')+' '+p.deck,p.note].filter(Boolean).join(', '),[['Edit',()=>edit(id)],["I'm here",()=>setMe(p.deck,p.x,p.y)],['Delete',e=>{if(!sure){sure=true;e.target.textContent=t('Tap again to delete');return}del(id);closeCard()}]])}
+let setAt=0; // the tap that places the dot must not also open it
+function setMe(deck,x,y){setAt=Date.now();me={deck,x,y};LS.set('me',me);hit=null;closeCard();go(deck);draw()}
+function nearest(){
+  const d=D.find(d=>d.n===me.deck),dir=q=>{const dy=(me.y-q.y)*d.h*M;return t(Math.abs(dy)<6?'level with you':dy>0?'toward the bow':'toward the stern')};
+  const all=[...alive().filter(p=>p.deck===me.deck).map(p=>({t:nm(p),x:p.x,y:p.y,id:p.id})),...(d.places||[]).map(p=>({t:pl(p[1]),x:p[2],y:p[3]}))].map(o=>({...o,m:dist(d,me,o)})).filter(o=>o.m>2).sort((a,b)=>a.m-b.m).slice(0,4);
+  const lf=(d.lifts||[]).map(l=>({t:t('Elevators'),x:l[0],y:l[1]})).map(o=>({...o,m:dist(d,me,o)})).sort((a,b)=>a.m-b.m)[0];
+  if(lf)all.push(lf);all.sort((a,b)=>a.m-b.m);
+  card(t("You're on deck")+' '+me.deck,all.length?'Closest to you on this deck:':'Nothing on this deck yet. Add a pin.',[['Clear my position',clearMe]]);
+  const L=el('div','near');for(const o of all){const b=el('button');b.append(el('b','',o.t),el('span','',`${Math.round(o.m/5)*5||5} m ${dir(o)}`));b.onclick=()=>pick([o.t,me.deck,o.x,o.y,o.id]);L.append(b)}
+  $('card').querySelector('p').after(L);
+}
+
+function types(){$('types').replaceChildren(...Object.entries(T).map(([k,ty])=>{const b=el('button','',t(ty[0]));b.type='button';b.style.setProperty('--c',ty[1]);b.setAttribute('aria-pressed',k===type);b.onclick=()=>{type=k;types()};return b}))}
+function form(){const p=pend.id?pins[pend.id]:null;$('dt').textContent=p?t('Edit pin'):t('New pin on deck')+' '+pend.deck;if(p)type=p.type;$('pn').value=pend.name??p?.name??'';$('pt').value=pend.note??p?.note??'';types();$('dlg').showModal()}
+function edit(id){pend={id};form()}
+$('no').onclick=()=>{pend=null;$('dlg').close()};$('dlg').addEventListener('cancel',()=>pend=null);
+$('ok').onclick=()=>{if(!pend)return;const v={type,name:$('pn').value.trim(),note:$('pt').value.trim()},id=pend.id;if(id&&pins[id])save({...pins[id],...v},id);else save({deck:pend.deck,x:pend.x,y:pend.y,...v});pend=null;$('dlg').close();closeCard()};
+
+function save(p,id=Date.now().toString(36)+Math.random().toString(36).slice(2,6)){pins[id]={...p,at:p.at||Date.now()};keep();return id}
+function del(id){delete pins[id];if(hit&&hit.id===id)hit=null;keep()}
+function keep(){LS.set('pins',pins);LS.set('gone',gone);drawDecks();draw();sync()}
+let ready=false,saveOk=true;
+function sync(){stat()}
+function stat(x){const n=alive().filter(p=>p.type!=='cabin').length;$('stat').textContent=x||`${n} ${t(n===1?'pin':'pins')}. `+t(!saveOk?'This iPhone is not saving pins!':ready?'Ready to use offline.':'Not ready offline yet, stay connected…')}
+
+// GPS: match two real spots to the plan, then turn each reading into a map position. Only valid while the ship is still.
+let cal=null,watch=null,step=0,pts=[];
+const flat=c=>{const o=cal?.o||pts[0]?.o||[c.latitude,c.longitude];return{o,e:(c.longitude-o[1])*111320*Math.cos(o[0]*Math.PI/180),s:-(c.latitude-o[0])*110574}};
+const fail=e=>{stopGps();card('No GPS',e.code===1?'Location is not allowed. Allow it for this app in the iPhone settings, then try again.':'No signal here. Go to an open deck, away from walls, and try again.',[])};
+function stopGps(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;step=0;$('gps').setAttribute('aria-pressed',false);tip('')}
+$('gps').onclick=()=>{
+  if(watch!=null||step)return stopGps();
+  if(!navigator.geolocation)return card('No GPS','This browser cannot read the location.',[]);
+  if(mode)setMode(mode);
+  const old=LS.get('cal',null);if(old&&Date.now()-old.at<432e5&&old.deck===cur.n){cal=old;return track()}
+  card('Match the map first','Only works while the ship is docked, on an open deck. Stand somewhere you can recognise on this plan and tap that spot. Then walk at least 60 m and do it again.',[[t('Start on deck')+' '+cur.n,()=>{closeCard();cal=null;pts=[];step=1;$('gps').setAttribute('aria-pressed',true);tip('Point 1: tap where you are standing')}]]);
+};
+function calTap(x,y){
+  if(pts.length&&pts[0].deck!==cur.n)return tip(t('For both points, stay on deck')+' '+pts[0].deck,3000);
+  tip('Reading GPS, stand still…');
+  navigator.geolocation.getCurrentPosition(p=>{
+    if(!step)return;if(p.coords.accuracy>25)return tip('Signal too weak. Tap again in a moment.');
+    const f=flat(p.coords);pts.push({deck:cur.n,X:x*cur.w*M,Y:y*cur.h*M,...f});
+    if(pts.length<2){step=2;return tip('Point 2: walk at least 60 m, then tap where you are')}
+    const[a,b]=pts,de=b.e-a.e,ds=b.s-a.s,dX=b.X-a.X,dY=b.Y-a.Y,q=de*de+ds*ds,k=Math.hypot(dX,dY)/Math.sqrt(q);
+    if(q<1600||!(k>.75&&k<1.33)){pts.pop();return tip('The two points do not match. Walk further and tap again.')}
+    const c=(dX*de+dY*ds)/q,d=(dY*de-dX*ds)/q;
+    cal={o:a.o,c,d,tX:a.X-(c*a.e-d*a.s),tY:a.Y-(d*a.e+c*a.s),deck:cur.n,at:Date.now()};LS.set('cal',cal);step=0;track();
+  },fail,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function track(){
+  $('gps').setAttribute('aria-pressed',true);tip('Finding you…');
+  watch=navigator.geolocation.watchPosition(p=>{
+    const f=flat(p.coords),D0=D.find(d=>d.n===cal.deck),X=cal.c*f.e-cal.d*f.s+cal.tX,Y=cal.d*f.e+cal.c*f.s+cal.tY,x=X/(D0.w*M),y=Y/(D0.h*M);
+    if(X<-30||Y<-30||X>D0.w*M+30||Y>D0.h*M+30){stopGps();cal=null;LS.set('cal',null);return card('GPS no longer matches','The ship has moved or turned, or you got off. Match the map again when it is docked.',[])}
+    me={deck:cal.deck,x:Math.min(1,Math.max(0,x)),y:Math.min(1,Math.max(0,y))};LS.set('me',me);if(cur.n===cal.deck)draw();tip(t('GPS on, within about')+' '+Math.round(p.coords.accuracy)+' m');
+  },e=>e.code===1?fail(e):tip('GPS signal lost, still looking…'),{enableHighAccuracy:true,maximumAge:2000,timeout:30000});
+}
+
+$('bak').onclick=()=>{$('bt').value=JSON.stringify(pins);$('bd').showModal()};
+$('bx').onclick=()=>$('bd').close();
+$('bc').onclick=async()=>{try{await navigator.clipboard.writeText($('bt').value);$('bc').textContent=t('Copied')}catch{$('bt').select()}setTimeout(()=>$('bc').textContent=t('Copy'),1500)};
+$('bi').onclick=()=>{let n=0;try{for(const[id,p]of Object.entries(JSON.parse($('bt').value)))if(D.some(d=>d.n===p.deck)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1&&!pins[id]){pins[id]={deck:p.deck,x:p.x,y:p.y,type:T[p.type]?p.type:'other',name:String(p.name||''),note:String(p.note||''),at:+p.at||Date.now()};n++}}catch{$('bh').textContent=t('That text is not a backup');setTimeout(()=>$('bh').textContent=t('Backup pins'),2500);return}$('bd').close();keep();stat(n+' '+t('pins')+' '+t('added.'))};
+
+$('q').oninput=()=>{
+  const q=$('q').value.trim().toLowerCase(),R=$('res');if(!q){R.hidden=true;return}
+  const o=[],n=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),k=n(q);
+  for(const p of alive())if(n([p.name,p.note,(T[p.type]||T.other)[0],t((T[p.type]||T.other)[0])].join(' ')).includes(k))o.push([nm(p),p.deck,p.x,p.y,p.id]);
+  for(const d of D){for(const p of d.places||[])if(n(pl(p[1])).includes(k))o.push([pl(p[1]),d.n,p[2],p[3]]);if(n('deck '+d.n+' '+d.name).includes(k)||n('ponte '+d.n).includes(k))o.push([t('Deck')+' '+d.n+', '+d.name,d.n]);if(/elevator|lift|ascensor/.test(k)||(k.length>2&&('elevators'.startsWith(k)||'ascensori'.startsWith(k))))(d.lifts||[]).forEach(l=>o.push([t('Elevators'),d.n,...l]))}
+  if(/^\d{2,}$/.test(k))for(const d of D)for(const[c,l]of Object.entries(d.cabins||{}))if(c.startsWith(k))o.push([t('Cabin')+' '+c,d.n,...l]);
+  R.replaceChildren(...o.slice(0,40).map(r=>{const b=el('button');b.append(el('b','',r[0]),el('span','',t('Deck')+' '+r[1]));b.onclick=()=>pick(r);return b}));
+  if(!o.length)R.append(el('p','',t('Nothing found. Try a cabin number, a restaurant or "elevators".')));R.hidden=false;
+};
+function pick(r){$('res').hidden=true;$('q').value='';$('q').blur();if(mode)setMode(mode);if(r[2]==null){hit=null;closeCard();return go(r[1])}
+  hit={deck:r[1],x:r[2],y:r[3],id:r[4]};go(r[1],r[2],r[3]);if(r[4])openPin(r[4]);else card(r[0],t('Deck')+' '+r[1]+' '+cur.name,[["I'm here",()=>setMe(r[1],r[2],r[3])]])}
+$('q').onkeydown=e=>{if(e.key==='Enter')$('res').querySelector('button')?.click();if(e.key==='Escape')$('res').hidden=true};
+$('other').onclick=()=>setMode('other');$('here').onclick=()=>me?clearMe():setMode('here');
+const fixed=[];
+document.querySelectorAll('footer button,.key summary,.key li,dialog h2,dialog label,dialog .end button').forEach(e=>{const n=[...e.childNodes].find(c=>c.nodeType===3&&c.data.trim());if(n)fixed.push([v=>n.data=v,n.data.trim(),n])});
+for(const[i,a]of[['q','placeholder'],['q','aria-label'],['pt','placeholder'],['decks','aria-label'],['view','aria-label']])fixed.push([v=>$(i).setAttribute(a,v),$(i).getAttribute(a)]);
+const fixedBtn=()=>{for(const e of fixed){if(e[2]&&!e[2].isConnected){continue}e[0](t(e[1]))}$('other').textContent=t(mode==='other'?'Cancel':'Add a pin')};
+function setLang(l){lang=l;LS.set('lang',l);document.documentElement.lang=l;document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===l));fixedBtn();if(!D.length)return;closeCard();hit=null;if(mode)tip(HINT[mode]);go(cur.n);stat();if($('q').value)$('q').oninput()}
+document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));setLang(lang);
+new ResizeObserver(()=>{if(!cur)return;const z=S.s/fit;if(z<1.05)reset();else{measure();const o=S;fit=home().s;S=o}place()}).observe(W);
+
+async function boot(h){
+  h=h||{};
+  try{const r=await fetch('ship.json');if(!r.ok)throw 0;D=await r.json()}catch{$('stat').textContent=t('The map did not load. Check the Wi-Fi, then reopen the page.');return}
+  D=[1,2,3].map(n=>({n,name:n===3?'Stromboli':'',w:91,h:655,blank:true})).concat(D);D[2].name='Stromboli';
+  go(h.deck||LS.get('deck',14));if(h.S){S=h.S;place()}if(h.pend){pend=h.pend;type=h.type||type;form()}if(h.q){$('q').value=h.q;$('q').oninput()}
+  try{localStorage.setItem('t','1')}catch{saveOk=false}
+  stat();navigator.storage?.persist?.().catch(()=>{});
+  if('serviceWorker'in navigator){try{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;ready=true;stat()}catch{stat()}}
+}
+boot();
+}
+</script>
+</body>
+</html>
