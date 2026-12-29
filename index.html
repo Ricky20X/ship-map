@@ -52,7 +52,7 @@ main{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:0}
 #cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #marks{position:absolute;inset:0;pointer-events:none}
 #marks>*{position:absolute;left:0;top:0;will-change:transform}
-#marks .off{display:none}
+#marks .off{display:none}.moving .pin,.moving .pt{pointer-events:none}.pin.mv{opacity:.45}
 .lab{background:var(--c);color:#fff;font-weight:600;font-size:13px;line-height:1.15;padding:3px 7px;border-radius:7px;max-width:130px;text-align:center}
 .pin{min-height:0;width:30px;height:30px;border-radius:50% 50% 50% 0;background:var(--c);border:2px solid #fff;box-shadow:0 2px 6px #0007;pointer-events:auto;display:grid;place-items:center;padding:0}
 .pin::after{content:"";position:absolute;inset:-7px}
@@ -85,10 +85,11 @@ main{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:0}
 </div>
 </main>
 <style>
-footer{padding:8px 12px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-footer button{line-height:1.15;padding:4px 8px;font-weight:700;background:var(--panel)}
+footer{padding:8px 12px 10px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+footer button{grid-column:span 3;line-height:1.15;padding:4px 8px;font-weight:700;background:var(--panel)}
 footer button#other{background:var(--go);color:var(--goink)}
 footer button[aria-pressed=true]{background:#08283a!important;color:#fff!important;box-shadow:0 0 0 3px var(--go)}
+footer #places{grid-column:span 2}footer #gps,footer #bak{grid-column:span 2}
 #stat{grid-column:1/-1;color:#fff;font-size:13px;text-align:center;min-height:18px}
 footer .sm{min-height:44px;background:#ffffff26!important;color:#fff;font-size:15px}
 #bt{width:100%;height:130px;border:2px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:14px/1.4 monospace;padding:8px}
@@ -105,11 +106,24 @@ dialog .end{display:flex;gap:8px;margin-top:16px}dialog .end button{flex:1;font-
 <footer>
 <button id="other" aria-pressed="false">Add a pin</button>
 <button id="here" aria-pressed="false">I'm here</button>
+<button id="places" class="sm">All places</button>
 <button id="gps" class="sm" aria-pressed="false">GPS (only in port)</button>
 <button id="bak" class="sm">Backup pins</button>
 <div id="stat" role="status">Loading the map…</div>
 </footer>
 </div>
+<style>
+#all{height:min(680px,calc(100dvh - 40px));padding:16px 0 0;overflow:hidden}#all[open]{display:flex;flex-direction:column}
+#all h2{margin:0 60px 10px 18px}#all .x{position:absolute;right:8px;top:6px;width:44px;background:none;font-size:26px}
+#cats{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px 12px;border-bottom:1px solid var(--line)}
+#cats button{padding:0 12px;min-height:44px;background:none;border:2px solid var(--line);font-weight:600;font-size:15px}
+#cats button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
+#list{overflow-y:auto;flex:1;padding:0 18px 18px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#list h3{margin:16px 0 4px;font-size:17px;display:flex;align-items:center;gap:8px}#list h3 i,#res i{width:14px;height:14px;border-radius:4px;background:var(--c);flex:none}
+#list button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border-radius:0;border-bottom:1px solid var(--line);padding:6px 0;background:none}
+#list b{flex:1;font-weight:500}#list span{color:var(--soft);font-size:14px;white-space:nowrap}
+</style>
+<dialog id="all" aria-labelledby="ah"><h2 id="ah">All places</h2><button class="x" id="ax" aria-label="Close">×</button><div id="cats"></div><div id="list"></div></dialog>
 <dialog id="dlg" aria-labelledby="dt">
 <h2 id="dt">New pin</h2>
 <div id="types"></div>
@@ -128,9 +142,13 @@ dialog .end{display:flex;gap:8px;margin-top:16px}dialog .end button{flex:1;font-
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const T={phone:['Phone','#e0242b','M6 3h3l1.5 4.5L8 9.5a12 12 0 0 0 6 6l2-2.5 5 1.500v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z'],lift:['Elevator, stairs','#5b6770','M8 10l4-5 4 5M8 14l4 5 4-5'],food:['Food or bar','#d9650b','M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3v18M17 3c-3 2-3 8 0 10'],fun:['Fun','#0a8f6c','M12 3l2.700 5.800 6.300.7-4.700 4.300 1.300 6.200L12 17l-5.600 3 1.300-6.200L3 9.500l6.300-.7z'],secret:['Secret','#7a3fc4','M4 12s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM12 10v4M10 12h4'],cabin:['Our cabin','#0a4fb0','M3 18V7M3 14h18v4M21 14a4 4 0 0 0-4-4H9v4'],other:['Other','#33424c','M12 6v7M12 17.500v.1']};
 const PC={food:'#b8560a',bar:'#ab2a68',show:'#6a3fc0',fun:'#0c7a4b',pool:'#0a6ca4',shop:'#7a5526',serv:'#b5352b'};
+const nrow=p=>[p[1],p[2]+(p[4]?'?':''),null,null,undefined,CAT.find(c=>c[0]===p[0])[2],p];
+const CAT=[['food','Food','#ffb066','food restaurants eat ristoranti cibo mangiare'],['bar','Bars','#f59ac4','bars drinks'],['shop','Shops','#d9b58c','shops stores shopping negozi negozio photo foto'],['show','Shows','#bba3f2','shows theatre theater music teatro spettacoli musica'],['fun','Fun','#86dba9','fun games kids divertimento giochi'],['pool','Pools','#7dd3f7','pools swimming slides piscine piscina scivoli'],['serv','Spa, desk','#ff9a8f','spa gym desk reception services palestra servizi']];
+// Newer places: the deck comes from recent guides, the exact spot is not on Costa's plan. 1 = deck is a guess.
+const NEW=[['shop','My Land Shop',6,'myland excursions tours escursioni',1],['serv','My Tours',6,'excursions escursioni mytours'],['shop','My Moments Photo Store',6,'mymoments'],['shop','Costa Shop',7,'souvenir'],['food','Sushino at Costa',7,'sushi'],['food','Archipelago',8,''],['food','Osteria Frescobaldi',8,'wine vino'],['bar','Bar Sport',8,'sports'],['food','Kiki Poke',17,'kikipoke'],['food','Green Healthy Food',18,'']];
 const M=.529; // metres per plan unit: 337 m hull over 637 units
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const IT={"Search a cabin, place or pin": "Cerca cabina o luogo", "Decks": "Ponti", "Deck map": "Mappa del ponte", "Colors": "Colori", "Food": "Cibo", "Bars": "Bar", "Shows": "Spettacoli", "Fun": "Divertimento", "Pools": "Piscine", "Shops": "Negozi", "Spa, desk": "Spa, reception", "Elevators": "Ascensori", "Cabins": "Cabine", "Add a pin": "Aggiungi segnaposto", "Cancel": "Annulla", "I'm here": "Sono qui", "GPS (only in port)": "GPS (solo in porto)", "Backup pins": "Backup", "Loading the map…": "Carico la mappa…", "New pin": "Nuovo segnaposto", "Edit pin": "Modifica segnaposto", "Name": "Nome", "Note": "Nota", "For example: next to the stairs": "Per esempio: accanto alle scale", "Save": "Salva", "Close": "Chiudi", "Copy": "Copia", "Copied": "Copiato", "Add": "Aggiungi", "Copy this text into Notes to keep a backup. To bring pins in, paste a backup here and tap Add.": "Copia questo testo nelle Note per avere un backup. Per importare i segnaposto, incolla qui un backup e tocca Aggiungi.", "Phone": "Telefono", "Elevator, stairs": "Ascensore, scale", "Food or bar": "Cibo o bar", "Secret": "Segreto", "Our cabin": "La nostra cabina", "Other": "Altro", "Tap where the pin goes": "Tocca dove mettere il segnaposto", "Tap where you are": "Tocca dove ti trovi", "Tap on the ship": "Tocca sulla nave", "Deck": "Ponte", "deck": "ponte", "Cabin": "Cabina", "Outline only, no plan": "Solo sagoma, senza pianta", "This deck did not load. Check the Wi-Fi and tap it again.": "Questo ponte non si è caricato. Controlla la connessione e toccalo di nuovo.", "Edit": "Modifica", "Delete": "Elimina", "Tap again to delete": "Tocca ancora per eliminare", "New pin on deck": "Nuovo segnaposto, ponte", "level with you": "alla tua altezza", "toward the bow": "verso prua", "toward the stern": "verso poppa", "You're on deck": "Sei sul ponte", "Closest to you on this deck:": "Più vicini a te su questo ponte:", "Nothing on this deck yet. Add a pin.": "Ancora niente su questo ponte. Aggiungi un segnaposto.", "Clear my position": "Cancella la mia posizione", "Nothing found. Try a cabin number, a restaurant or \"elevators\".": "Nessun risultato. Prova un numero di cabina, un ristorante o \"ascensori\".", "The map did not load. Check the Wi-Fi, then reopen the page.": "La mappa non si è caricata. Controlla la connessione e riapri la pagina.", "(port side)": "(lato sinistro)", "(starboard side)": "(lato destro)", "pin": "segnaposto", "pins": "segnaposto", "All saved.": "Tutto salvato.", "Online saving is off right now.": "Il salvataggio online ora non funziona.", "Connecting…": "Mi collego…", "Saving…": "Salvo…", "change kept on this phone only.": "modifica solo su questo telefono.", "changes kept on this phone only.": "modifiche solo su questo telefono.", "This iPhone is not saving pins!": "Questo iPhone non salva i segnaposto!", "Ready to use offline.": "Pronta senza internet.", "Not ready offline yet, stay connected…": "Non ancora pronta senza internet, resta connesso…", "No GPS": "Niente GPS", "Location is not allowed. Allow it for this app in the iPhone settings, then try again.": "La posizione non è consentita. Consentila per questa app nelle impostazioni dell'iPhone, poi riprova.", "No signal here. Go to an open deck, away from walls, and try again.": "Qui non c'è segnale. Vai su un ponte all'aperto, lontano dalle pareti, e riprova.", "This browser cannot read the location.": "Questo browser non può leggere la posizione.", "Match the map first": "Prima allinea la mappa", "Only works while the ship is docked, on an open deck. Stand somewhere you can recognise on this plan and tap that spot. Then walk at least 60 m and do it again.": "Funziona solo con la nave ormeggiata, su un ponte all'aperto. Mettiti in un punto che riconosci sulla pianta e toccalo. Poi cammina per almeno 60 m e ripeti.", "Start on deck": "Inizia dal ponte", "Point 1: tap where you are standing": "Punto 1: tocca dove ti trovi", "Point 2: walk at least 60 m, then tap where you are": "Punto 2: cammina per almeno 60 m, poi tocca dove ti trovi", "For both points, stay on deck": "Per entrambi i punti resta sul ponte", "Reading GPS, stand still…": "Leggo il GPS, stai fermo…", "Signal too weak. Tap again in a moment.": "Segnale troppo debole. Riprova tra un attimo.", "The two points do not match. Walk further and tap again.": "I due punti non corrispondono. Allontanati di più e tocca di nuovo.", "Finding you…": "Ti sto cercando…", "GPS no longer matches": "Il GPS non corrisponde più", "The ship has moved or turned, or you got off. Match the map again when it is docked.": "La nave si è mossa o girata, oppure sei sceso. Allinea di nuovo la mappa quando è ormeggiata.", "GPS on, within about": "GPS attivo, precisione circa", "GPS signal lost, still looking…": "Segnale GPS perso, continuo a cercare…", "That text is not a backup": "Questo testo non è un backup", "added.": "aggiunti."};
+const IT={"Move":"Sposta","Tap the new spot":"Tocca il nuovo punto","Set the spot":"Segna il punto","This place is newer than the plan, so the exact spot is not marked. When you find it, tap Set the spot.":"Questo posto è più recente della pianta, quindi il punto esatto non è segnato. Quando lo trovi, tocca Segna il punto.","The deck is a guess. This place is newer than the plan, so the spot is not marked. When you find it, open the right deck and tap Set the spot.":"Il ponte è un'ipotesi. Questo posto è più recente della pianta, quindi il punto non è segnato. Quando lo trovi, apri il ponte giusto e tocca Segna il punto.","All places":"Tutti i luoghi","All":"Tutti","My pins":"I miei segnaposto","No places here yet.":"Ancora niente qui.","Search a cabin, place or pin": "Cerca cabina o luogo", "Decks": "Ponti", "Deck map": "Mappa del ponte", "Colors": "Colori", "Food": "Cibo", "Bars": "Bar", "Shows": "Spettacoli", "Fun": "Divertimento", "Pools": "Piscine", "Shops": "Negozi", "Spa, desk": "Spa, reception", "Elevators": "Ascensori", "Cabins": "Cabine", "Add a pin": "Aggiungi segnaposto", "Cancel": "Annulla", "I'm here": "Sono qui", "GPS (only in port)": "GPS (solo in porto)", "Backup pins": "Backup", "Loading the map…": "Carico la mappa…", "New pin": "Nuovo segnaposto", "Edit pin": "Modifica segnaposto", "Name": "Nome", "Note": "Nota", "For example: next to the stairs": "Per esempio: accanto alle scale", "Save": "Salva", "Close": "Chiudi", "Copy": "Copia", "Copied": "Copiato", "Add": "Aggiungi", "Copy this text into Notes to keep a backup. To bring pins in, paste a backup here and tap Add.": "Copia questo testo nelle Note per avere un backup. Per importare i segnaposto, incolla qui un backup e tocca Aggiungi.", "Phone": "Telefono", "Elevator, stairs": "Ascensore, scale", "Food or bar": "Cibo o bar", "Secret": "Segreto", "Our cabin": "La nostra cabina", "Other": "Altro", "Tap where the pin goes": "Tocca dove mettere il segnaposto", "Tap where you are": "Tocca dove ti trovi", "Tap on the ship": "Tocca sulla nave", "Deck": "Ponte", "deck": "ponte", "Cabin": "Cabina", "Outline only, no plan": "Solo sagoma, senza pianta", "This deck did not load. Check the Wi-Fi and tap it again.": "Questo ponte non si è caricato. Controlla la connessione e toccalo di nuovo.", "Edit": "Modifica", "Delete": "Elimina", "Tap again to delete": "Tocca ancora per eliminare", "New pin on deck": "Nuovo segnaposto, ponte", "level with you": "alla tua altezza", "toward the bow": "verso prua", "toward the stern": "verso poppa", "You're on deck": "Sei sul ponte", "Closest to you on this deck:": "Più vicini a te su questo ponte:", "Nothing on this deck yet. Add a pin.": "Ancora niente su questo ponte. Aggiungi un segnaposto.", "Clear my position": "Cancella la mia posizione", "Nothing found. Try a cabin number, a restaurant or \"elevators\".": "Nessun risultato. Prova un numero di cabina, un ristorante o \"ascensori\".", "The map did not load. Check the Wi-Fi, then reopen the page.": "La mappa non si è caricata. Controlla la connessione e riapri la pagina.", "(port side)": "(lato sinistro)", "(starboard side)": "(lato destro)", "pin": "segnaposto", "pins": "segnaposto", "All saved.": "Tutto salvato.", "Online saving is off right now.": "Il salvataggio online ora non funziona.", "Connecting…": "Mi collego…", "Saving…": "Salvo…", "change kept on this phone only.": "modifica solo su questo telefono.", "changes kept on this phone only.": "modifiche solo su questo telefono.", "This iPhone is not saving pins!": "Questo iPhone non salva i segnaposto!", "Ready to use offline.": "Pronta senza internet.", "Not ready offline yet, stay connected…": "Non ancora pronta senza internet, resta connesso…", "No GPS": "Niente GPS", "Location is not allowed. Allow it for this app in the iPhone settings, then try again.": "La posizione non è consentita. Consentila per questa app nelle impostazioni dell'iPhone, poi riprova.", "No signal here. Go to an open deck, away from walls, and try again.": "Qui non c'è segnale. Vai su un ponte all'aperto, lontano dalle pareti, e riprova.", "This browser cannot read the location.": "Questo browser non può leggere la posizione.", "Match the map first": "Prima allinea la mappa", "Only works while the ship is docked, on an open deck. Stand somewhere you can recognise on this plan and tap that spot. Then walk at least 60 m and do it again.": "Funziona solo con la nave ormeggiata, su un ponte all'aperto. Mettiti in un punto che riconosci sulla pianta e toccalo. Poi cammina per almeno 60 m e ripeti.", "Start on deck": "Inizia dal ponte", "Point 1: tap where you are standing": "Punto 1: tocca dove ti trovi", "Point 2: walk at least 60 m, then tap where you are": "Punto 2: cammina per almeno 60 m, poi tocca dove ti trovi", "For both points, stay on deck": "Per entrambi i punti resta sul ponte", "Reading GPS, stand still…": "Leggo il GPS, stai fermo…", "Signal too weak. Tap again in a moment.": "Segnale troppo debole. Riprova tra un attimo.", "The two points do not match. Walk further and tap again.": "I due punti non corrispondono. Allontanati di più e tocca di nuovo.", "Finding you…": "Ti sto cercando…", "GPS no longer matches": "Il GPS non corrisponde più", "The ship has moved or turned, or you got off. Match the map again when it is docked.": "La nave si è mossa o girata, oppure sei sceso. Allinea di nuovo la mappa quando è ormeggiata.", "GPS on, within about": "GPS attivo, precisione circa", "GPS signal lost, still looking…": "Segnale GPS perso, continuo a cercare…", "That text is not a backup": "Questo testo non è un backup", "added.": "aggiunti."};
 let lang=LS.get('lang','en')==='it'?'it':'en';
 const t=s=>lang==='it'?IT[s]??s:s,pl=s=>lang==='it'?s.replace(/\((port|starboard) side\)/,m=>IT[m]):s,nm=p=>p.name||t((T[p.type]||T.other)[0]);
 let D=[],cur=null,pins=LS.get('pins',{}),gone=LS.get('gone',{}),me=LS.get('me',null),hit=null,mode=null,S={s:1,x:0,y:0},fit=1,items=[],col=null,pend=null,type='other',last=null,tipT,online=true;
@@ -138,15 +156,17 @@ const W=$('view'),cv=$('cv'),cx=cv.getContext('2d'),marks=$('marks');
 const alive=()=>Object.entries(pins).map(([id,p])=>({id,...p}));
 
 function tip(x,ms){clearTimeout(tipT);$('tip').hidden=!x;$('tip').textContent=x?t(x):'';if(ms)tipT=setTimeout(()=>tip(mode?HINT[mode]:''),ms)}
-const HINT={other:'Tap where the pin goes',here:'Tap where you are'};
+const HINT={move:'Tap the new spot',other:'Tap where the pin goes',here:'Tap where you are'};
 if(!LS.get('keyShut',0))$('key').open=true;$('key').querySelector('summary').addEventListener('click',()=>{if(!zin)LS.set('keyShut',$('key').open?1:0)});let zin=false;
 // The button stays dark for as long as a position is shown.
 function hereBtn(){$('here').setAttribute('aria-pressed',mode==='here'||!!me)}
 function clearMe(){if(watch!=null)stopGps();me=null;LS.set('me',null);hit=null;closeCard();hereBtn();draw()}
-function setMode(m){mode=mode===m?null:m;hereBtn();$('other').setAttribute('aria-pressed',mode==='other');$('other').textContent=t(mode==='other'?'Cancel':'Add a pin');if(mode)closeCard();tip(mode?HINT[mode]:'')}
+let setAt=0; // the tap that places the dot must not also open it
+let preset=null,moving=null;
+function setMode(m){preset=null;const was=moving;moving=null;mode=mode===m?null:m;hereBtn();$('other').setAttribute('aria-pressed',mode==='other'||mode==='move');$('other').textContent=t(mode==='other'||mode==='move'?'Cancel':'Add a pin');W.classList.toggle('moving',mode==='move');if(mode)closeCard();tip(mode?HINT[mode]:'');if(was&&cur)draw()}
 
 function drawDecks(){
-  const n=$('decks'),top=n.scrollTop;n.replaceChildren(...[...D].reverse().map(d=>{const b=el('button','',d.n);b.setAttribute('aria-pressed',d===cur);b.setAttribute('aria-label',t('Deck')+' '+d.n+' '+d.name);const c=alive().filter(p=>p.deck===d.n&&p.type!=='cabin').length;if(c)b.append(el('i','',c));b.onclick=()=>{hit=null;closeCard();go(d.n)};return b}));n.scrollTop=top;
+  const n=$('decks'),top=n.scrollTop;n.replaceChildren(...[...D].reverse().map(d=>{const b=el('button','',d.n);b.setAttribute('aria-pressed',d===cur);b.setAttribute('aria-label',t('Deck')+' '+d.n+' '+d.name);const c=alive().filter(p=>p.deck===d.n&&p.type!=='cabin').length;if(c)b.append(el('i','',c));b.onclick=()=>{const c=!$('card').hidden&&keepCard;hit=null;if(!c)closeCard();go(d.n)};return b}));n.scrollTop=top;
 }
 let img=null;const plans=new Map;
 function load(n){
@@ -175,7 +195,7 @@ function draw(){
   const add=(e,x,y,k)=>{marks.append(e);items.push({e,x,y,k})};
   for(const[k,x0,x,y]of cur.places||[]){const e=el('div','lab',pl(x0));e.style.setProperty('--c',PC[k]);add(e,x,y,'lab')}
   if(hit&&hit.deck===cur.n)add(el('div','hit'),hit.x,hit.y,'mid');
-  for(const p of alive())if(p.deck===cur.n){const ty=T[p.type]||T.other,e=el('button','pin');e.style.setProperty('--c',ty[1]);e.setAttribute('aria-label',nm(p));e.innerHTML='<svg viewBox="0 0 24 24"><path d="'+ty[2]+'"/></svg>';e.onclick=v=>{v.stopPropagation();if(!moved)openPin(p.id)};add(e,p.x,p.y,'pin')}
+  for(const p of alive())if(p.deck===cur.n){const ty=T[p.type]||T.other,e=el('button','pin');e.style.setProperty('--c',ty[1]);e.setAttribute('aria-label',nm(p));e.innerHTML='<svg viewBox="0 0 24 24"><path d="'+ty[2]+'"/></svg>';e.onclick=v=>{v.stopPropagation();if(!moved&&Date.now()-setAt>500)openPin(p.id)};if(p.id===moving)e.classList.add('mv');add(e,p.x,p.y,'pin')}
   if(me&&me.deck===cur.n){const e=el('button','me pt');e.setAttribute('aria-label',t('Closest to you on this deck:'));e.onclick=()=>{if(!moved&&Date.now()-setAt>500)nearest()};add(e,me.x,me.y,'mid')}
   for(const i of items)if(i.k==='lab'){i.w=i.e.offsetWidth;i.h=i.e.offsetHeight}
   place();
@@ -227,17 +247,17 @@ function tap(e){
   if(!mode){const n=Date.now();if(n-lastTap<320){const a={...S};let to;if(S.s>fit*2.5)to=home();else{zoom(3,px,py);clamp();to=S;S=a}glide(to);lastTap=0}else{lastTap=n;closeCard()}return}
   const x=+((px-S.x)/(cur.w*6*S.s)).toFixed(4),y=+((py-S.y)/(cur.h*6*S.s)).toFixed(4);
   if(x<0||x>1||y<0||y>1)return tip('Tap on the ship',1500);
-  if(mode==='here'){setMode('here');setMe(cur.n,x,y)}
-  else{pend={deck:cur.n,x,y};setMode('other');form()}
+  if(mode==='move'){const id=moving;setMode('move');if(pins[id]){setAt=Date.now();save({...pins[id],deck:cur.n,x,y},id)}}
+  else if(mode==='here'){setMode('here');setMe(cur.n,x,y)}
+  else{const q=preset;setMode('other');if(q){setAt=Date.now();save({deck:cur.n,x,y,type:q[0]==='food'||q[0]==='bar'?'food':'other',name:q[1],note:''});return}pend={deck:cur.n,x,y};form()}
 }
 const dist=(d,a,b)=>Math.hypot((a.x-b.x)*d.w,(a.y-b.y)*d.h)*M;
 function near(n,x,y){const d=D.find(d=>d.n===n);let b=null,m=12;for(const[c,q]of Object.entries(d.cabins||{})){const k=dist(d,{x,y},{x:q[0],y:q[1]});if(k<m)m=k,b=c}return b}
 
 function card(h,p,btn){const c=$('card');c.replaceChildren(el('h2','',t(h)),el('p','',t(p)));const r=el('div','row');for(const[n,f]of btn){const b=el('button','',t(n));b.onclick=f;r.append(b)}if(btn.length)c.append(r);const x=el('button','x','×');x.setAttribute('aria-label',t('Close'));x.onclick=()=>{hit=null;closeCard();draw()};c.append(x);c.hidden=false}
-function closeCard(){$('card').hidden=true}
+let keepCard=false;function closeCard(){$('card').hidden=true;keepCard=false}
 function openPin(id){const p=pins[id];if(!p)return;if(mode)setMode(mode);const ty=t((T[p.type]||T.other)[0]);let sure=false;
-  card(nm(p),[ty,t('deck')+' '+p.deck,p.note].filter(Boolean).join(', '),[['Edit',()=>edit(id)],["I'm here",()=>setMe(p.deck,p.x,p.y)],['Delete',e=>{if(!sure){sure=true;e.target.textContent=t('Tap again to delete');return}del(id);closeCard()}]])}
-let setAt=0; // the tap that places the dot must not also open it
+  card(nm(p),[ty,t('deck')+' '+p.deck,p.note].filter(Boolean).join(', '),[['Edit',()=>edit(id)],['Move',()=>{setMode('move');moving=id;draw()}],["I'm here",()=>setMe(p.deck,p.x,p.y)],['Delete',e=>{if(!sure){sure=true;e.target.textContent=t('Tap again to delete');return}del(id);closeCard()}]])}
 function setMe(deck,x,y){setAt=Date.now();me={deck,x,y};LS.set('me',me);hit=null;closeCard();go(deck);draw()}
 function nearest(){
   const d=D.find(d=>d.n===me.deck),dir=q=>{const dy=(me.y-q.y)*d.h*M;return t(Math.abs(dy)<6?'level with you':dy>0?'toward the bow':'toward the stern')};
@@ -303,21 +323,32 @@ $('bi').onclick=()=>{let n=0;try{for(const[id,p]of Object.entries(JSON.parse($('
 
 $('q').oninput=()=>{
   const q=$('q').value.trim().toLowerCase(),R=$('res');if(!q){R.hidden=true;return}
-  const o=[],n=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),k=n(q);
+  const o=[],kin=[],n=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),k=n(q);
   for(const p of alive())if(n([p.name,p.note,(T[p.type]||T.other)[0],t((T[p.type]||T.other)[0])].join(' ')).includes(k))o.push([nm(p),p.deck,p.x,p.y,p.id]);
-  for(const d of D){for(const p of d.places||[])if(n(pl(p[1])).includes(k))o.push([pl(p[1]),d.n,p[2],p[3]]);if(n('deck '+d.n+' '+d.name).includes(k)||n('ponte '+d.n).includes(k))o.push([t('Deck')+' '+d.n+', '+d.name,d.n]);if(/elevator|lift|ascensor/.test(k)||(k.length>2&&('elevators'.startsWith(k)||'ascensori'.startsWith(k))))(d.lifts||[]).forEach(l=>o.push([t('Elevators'),d.n,...l]))}
+  for(const d of D){for(const p of d.places||[]){const c=CAT.find(c=>c[0]===p[0]),row=[pl(p[1]),d.n,p[2],p[3],undefined,c[2]];if(n(pl(p[1])).includes(k))o.push(row);else if(k.length>2&&c[3].split(' ').some(w=>w.startsWith(k)))kin.push(row)}if(n('deck '+d.n+' '+d.name).includes(k)||n('ponte '+d.n).includes(k))o.push([t('Deck')+' '+d.n+', '+d.name,d.n]);if(/elevator|lift|ascensor/.test(k)||(k.length>2&&('elevators'.startsWith(k)||'ascensori'.startsWith(k))))(d.lifts||[]).forEach(l=>o.push([t('Elevators'),d.n,...l]))}
+  for(const p of NEW)if(!alive().some(a=>a.name===p[1])){const c=CAT.find(c=>c[0]===p[0]);if(n(p[1]).includes(k)||p[3].split(' ').some(w=>w&&w.startsWith(k)&&k.length>2))o.push(nrow(p));else if(k.length>2&&c[3].split(' ').some(w=>w.startsWith(k)))kin.push(nrow(p))}
   if(/^\d{2,}$/.test(k))for(const d of D)for(const[c,l]of Object.entries(d.cabins||{}))if(c.startsWith(k))o.push([t('Cabin')+' '+c,d.n,...l]);
-  R.replaceChildren(...o.slice(0,40).map(r=>{const b=el('button');b.append(el('b','',r[0]),el('span','',t('Deck')+' '+r[1]));b.onclick=()=>pick(r);return b}));
+  o.push(...kin);
+  R.replaceChildren(...o.slice(0,60).map(r=>{const b=el('button');if(r[5]){const i=el('i');i.style.setProperty('--c',r[5]);b.append(i)}b.append(el('b','',r[0]),el('span','',t('Deck')+' '+r[1]));b.onclick=()=>pick(r);return b}));
   if(!o.length)R.append(el('p','',t('Nothing found. Try a cabin number, a restaurant or "elevators".')));R.hidden=false;
 };
-function pick(r){$('res').hidden=true;$('q').value='';$('q').blur();if(mode)setMode(mode);if(r[2]==null){hit=null;closeCard();return go(r[1])}
+let cat='';
+function showAll(){
+  const mine=alive().map(p=>[nm(p),p.deck,p.x,p.y,p.id]),G=CAT.map(c=>[c[0],t(c[1]),c[2],PC[c[0]],D.flatMap(d=>(d.places||[]).filter(p=>p[0]===c[0]).map(p=>[pl(p[1]),d.n,p[2],p[3]])).concat(NEW.filter(p=>p[0]===c[0]&&!alive().some(a=>a.name===p[1])).map(nrow))]);
+  if(mine.length)G.unshift(['mine',t('My pins'),'#ffd21f','#33424c',mine]);if(cat&&!G.some(g=>g[0]===cat))cat='';
+  $('cats').replaceChildren(...[['',t('All'),'','#33424c'],...G].map(g=>{const b=el('button','',g[1]);b.style.setProperty('--c',g[3]);b.setAttribute('aria-pressed',cat===g[0]);b.onclick=()=>{cat=g[0];showAll();$('list').scrollTop=0};return b}));
+  $('list').replaceChildren(...G.filter(g=>!cat||g[0]===cat).flatMap(g=>{const h=el('h3'),i=el('i');i.style.setProperty('--c',g[2]);h.append(i,g[1]);return[h,...g[4].sort((a,b)=>parseInt(a[1])-parseInt(b[1])||a[0].localeCompare(b[0])).map(r=>{const b=el('button');b.append(el('b','',r[0]),el('span','',t('Deck')+' '+r[1]));b.onclick=()=>{$('all').close();pick(r)};return b})]}));
+}
+$('places').onclick=()=>{if(!D.length)return;if(mode)setMode(mode);$('res').hidden=true;showAll();$('all').showModal();$('list').scrollTop=0};
+$('ax').onclick=()=>$('all').close();$('all').addEventListener('click',e=>{if(e.target===$('all'))$('all').close()});
+function pick(r){$('res').hidden=true;$('q').value='';$('q').blur();if(mode)setMode(mode);if(r[2]==null){hit=null;closeCard();go(parseInt(r[1]));if(r[6])card(r[0],r[6][4]?'The deck is a guess. This place is newer than the plan, so the spot is not marked. When you find it, open the right deck and tap Set the spot.':'This place is newer than the plan, so the exact spot is not marked. When you find it, tap Set the spot.',[['Set the spot',()=>{setMode('other');preset=r[6]}]]),keepCard=true;return}
   hit={deck:r[1],x:r[2],y:r[3],id:r[4]};go(r[1],r[2],r[3]);if(r[4])openPin(r[4]);else card(r[0],t('Deck')+' '+r[1]+' '+cur.name,[["I'm here",()=>setMe(r[1],r[2],r[3])]])}
 $('q').onkeydown=e=>{if(e.key==='Enter')$('res').querySelector('button')?.click();if(e.key==='Escape')$('res').hidden=true};
-$('other').onclick=()=>setMode('other');$('here').onclick=()=>me?clearMe():setMode('here');
+$('other').onclick=()=>setMode(mode==='move'?'move':'other');$('here').onclick=()=>me?clearMe():setMode('here');
 const fixed=[];
 document.querySelectorAll('footer button,.key summary,.key li,dialog h2,dialog label,dialog .end button').forEach(e=>{const n=[...e.childNodes].find(c=>c.nodeType===3&&c.data.trim());if(n)fixed.push([v=>n.data=v,n.data.trim(),n])});
 for(const[i,a]of[['q','placeholder'],['q','aria-label'],['pt','placeholder'],['decks','aria-label'],['view','aria-label']])fixed.push([v=>$(i).setAttribute(a,v),$(i).getAttribute(a)]);
-const fixedBtn=()=>{for(const e of fixed){if(e[2]&&!e[2].isConnected){continue}e[0](t(e[1]))}$('other').textContent=t(mode==='other'?'Cancel':'Add a pin')};
+const fixedBtn=()=>{for(const e of fixed){if(e[2]&&!e[2].isConnected){continue}e[0](t(e[1]))}$('other').textContent=t(mode==='other'||mode==='move'?'Cancel':'Add a pin')};
 function setLang(l){lang=l;LS.set('lang',l);document.documentElement.lang=l;document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===l));fixedBtn();if(!D.length)return;closeCard();hit=null;if(mode)tip(HINT[mode]);go(cur.n);stat();if($('q').value)$('q').oninput()}
 document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));setLang(lang);
 new ResizeObserver(()=>{if(!cur)return;const z=S.s/fit;if(z<1.05)reset();else{measure();const o=S;fit=home().s;S=o}place()}).observe(W);
